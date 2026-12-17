@@ -6,6 +6,8 @@ const el = (tag, parent, text = "") => {
 };
 const byId = (id) => document.getElementById(id);
 const loginForm = byId("login");
+const googleLogin = byId("googleLogin");
+const googleLoginButton = byId("googleLoginButton");
 const staffPanel = byId("panel");
 const loginNotice = byId("notice");
 const ordersView = byId("orders");
@@ -31,6 +33,9 @@ let version = 0;
 const zone = { timeZone: "America/Montevideo" };
 const day = (date) => new Date(date).toLocaleDateString("es-UY", zone);
 const tones = ["#865c36", "#ac3830", "#926100", "#237056"];
+
+loginForm.hidden = !demoMode;
+googleLogin.hidden = demoMode;
 
 if (demoMode) {
   byId("demoNotice").hidden = false;
@@ -224,7 +229,7 @@ async function checkAssignmentSupport() {
     notice.hidden = false;
     notice.textContent =
       error.status === 400
-        ? "La asignación requiere aplicar la migración supabase/migrations/20261217190000_order_assignment.sql. No se modificó la base real automáticamente."
+        ? "La asignación requiere la migración supabase/migrations/20261217220254_order_assignment.sql; verificá que se haya aplicado en este proyecto."
         : "No se pudo verificar la disponibilidad de asignación; por seguridad queda desactivada.";
   }
 }
@@ -238,8 +243,11 @@ async function openStaffPanel() {
     !Array.isArray(staff) ||
     !user?.id ||
     !staff.some((member) => member.id === user.id)
-  )
-    throw Error("Esta cuenta no está autorizada para el panel.");
+  ) {
+    const error = Error("Esta cuenta no está autorizada para el panel.");
+    error.code = "STAFF_UNAUTHORIZED";
+    throw error;
+  }
   currentStaffId = user.id;
   currentStaffLabel =
     user.user_metadata?.full_name || user.email || "mi cuenta";
@@ -250,6 +258,7 @@ async function openStaffPanel() {
   await restoreGuideDraft();
   loginForm.reset();
   loginForm.hidden = true;
+  googleLogin.hidden = true;
   staffPanel.hidden = false;
   loginNotice.textContent = "";
   await checkAssignmentSupport();
@@ -259,7 +268,8 @@ async function openStaffPanel() {
 
 loginForm.onsubmit = async (event) => {
   event.preventDefault();
-  loginNotice.textContent = "Verificando…";
+  if (!demoMode) return;
+  loginNotice.textContent = "Verificando la sesión de demostración…";
   try {
     const session = await api(
       "token?grant_type=password",
@@ -273,21 +283,54 @@ loginForm.onsubmit = async (event) => {
     clearStaffSession();
     loginForm.hidden = false;
     staffPanel.hidden = true;
-    loginNotice.textContent =
-      "No se pudo ingresar. Revisá los datos, la conexión y el permiso de personal.";
+    loginNotice.textContent = "No se pudo ingresar a la demostración local.";
   }
 };
 
-if (token) {
-  loginForm.hidden = true;
-  loginNotice.textContent = "Restaurando sesión…";
-  openStaffPanel().catch(() => {
-    clearStaffSession();
-    loginForm.hidden = false;
+googleLoginButton.onclick = async () => {
+  if (demoMode) return;
+  googleLoginButton.disabled = true;
+  loginNotice.textContent = "Conectando con Google…";
+  try {
+    await window.StaffAuth.beginGoogleLogin({
+      supabaseUrl: SUPABASE_URL,
+      redirectTo: `${location.origin}/recepcion.html`,
+    });
+  } catch {
+    googleLoginButton.disabled = false;
     loginNotice.textContent =
-      "La sesión venció o esta cuenta no tiene permiso de personal. Ingresá otra vez.";
-  });
+      "No se pudo iniciar el acceso con Google. Verificá que Google OAuth esté habilitado en Supabase.";
+  }
+};
+
+async function restoreStaffAccess() {
+  try {
+    if (!demoMode) {
+      const session = await window.StaffAuth.finishGoogleLogin({
+        supabaseUrl: SUPABASE_URL,
+        apiKey: SUPABASE_KEY,
+      });
+      if (session) setStaffSession(session);
+    }
+    if (!token) return;
+    loginForm.hidden = true;
+    googleLogin.hidden = true;
+    loginNotice.textContent = "Restaurando sesión…";
+    await openStaffPanel();
+  } catch (error) {
+    clearStaffSession();
+    staffPanel.hidden = true;
+    loginForm.hidden = !demoMode;
+    googleLogin.hidden = demoMode;
+    googleLoginButton.disabled = false;
+    loginNotice.textContent =
+      error?.code === "STAFF_UNAUTHORIZED"
+        ? "Esta cuenta de Google no está habilitada para Recepción. Pedí al administrador del hotel que la autorice."
+        : "No se pudo completar el acceso. Revisá la configuración de Google y que tu cuenta esté habilitada.";
+  }
 }
+
+restoreStaffAccess();
 
 const navButtons = Array.from(staffPanel.querySelectorAll("nav button"));
 const views = [ordersView, editorForm, byId("code")];

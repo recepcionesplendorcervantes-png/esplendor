@@ -198,10 +198,16 @@
   <main>
     <label>ACCESO DEL PERSONAL</label>
     <h2>Recepción</h2>
-    <form id="login">
-      <label for="loginEmail">Correo</label>
+    <div id="googleLogin" hidden>
+      <button class="pill dark" id="googleLoginButton" type="button">
+        Continuar con Google
+      </button>
+      <p>Acceso exclusivo para cuentas de trabajadores habilitadas por el hotel.</p>
+    </div>
+    <form id="login" hidden>
+      <label for="loginEmail">Correo de demostración</label>
       <input id="loginEmail" type="email" name="email" autocomplete="username" required />
-      <label for="loginPassword">Contraseña</label>
+      <label for="loginPassword">Contraseña de demostración</label>
       <input
         id="loginPassword"
         type="password"
@@ -209,7 +215,7 @@
         autocomplete="current-password"
         required
       />
-      <button class="pill dark" type="submit">Ingresar</button>
+      <button class="pill dark" type="submit">Ingresar a la demo</button>
     </form>
     <p role="status" id="notice"></p>
     <section hidden id="panel">
@@ -280,6 +286,7 @@
   <script src="qrcode.js"></script>
   <script src="demo-backend.js"></script>
   <script src="guide.js"></script>
+  <script src="staff-auth.js"></script>
   <script src="recepcion.js"></script>
   </body>
 </html>

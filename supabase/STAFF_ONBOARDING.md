@@ -1,26 +1,44 @@
-# Acceso multiusuario para recepción
+# Alta multiusuario para Recepción
 
-Cada trabajador debe tener su propio usuario de Supabase Auth; no compartan una cuenta ni contraseñas. La aplicación ya valida que el UUID de la sesión autenticada tenga una fila correspondiente en `public.hotel_staff`. Cada usuario autorizado puede ver y gestionar los pedidos y editar la guía.
+Cada trabajador usa su propia cuenta de Google. El botón de `/recepcion.html` inicia Google OAuth con PKCE; Supabase y RLS verifican que el usuario también esté autorizado en `public.hotel_staff`. No se comparten cuentas ni contraseñas. El alta no es abierta: la cuenta se invita primero desde Supabase.
 
-## Alta de un trabajador
+## Activación única de Google OAuth
 
-1. En Supabase Dashboard, abrí **Authentication → Users → Invite user** e invitá el correo laboral. No hace falta compartir una contraseña por chat.
-2. Cuando el usuario exista en Auth, autorizalo en `hotel_staff` desde el SQL Editor del entorno que corresponda:
+La aplicación no necesita ni contiene el secreto OAuth de Google. Un administrador del hotel debe configurarlo una vez:
 
-```sql
-insert into public.hotel_staff (id)
-select id
-from auth.users
-where lower(email) = lower('empleado@hotel.com')
-on conflict (id) do nothing;
-```
+1. En Google Cloud Console, crea un cliente OAuth de tipo **Aplicación web**.
+2. Añade como URI de redirección autorizada la callback de Supabase:
 
-3. El trabajador entra en `/recepcion.html` con su propio correo y contraseña. La asignación de pedidos se vincula al UUID individual.
+   ```text
+   https://twxpnuvffjacugusdukj.supabase.co/auth/v1/callback
+   ```
 
-Para quitar acceso al panel, eliminá su fila de `public.hotel_staff`; si también debe perder el acceso a Auth, deshabilitá o eliminá su usuario desde el Dashboard.
+3. En Supabase Dashboard → **Authentication → Sign In / Providers → Google**, habilita Google y guarda el Client ID y el Client Secret del cliente. El secreto se guarda solo en Supabase; **no** lo pongas en este repositorio, Vercel ni el JavaScript del navegador.
+4. En **Authentication → URL Configuration**, usa como Site URL `https://esplendor-nine.vercel.app` y permite el retorno exacto `https://esplendor-nine.vercel.app/recepcion.html`. Si el hotel cambia el dominio, actualiza ambos valores y las URLs autorizadas del cliente OAuth; evita comodines.
+5. Prueba iniciar y cerrar sesión con una cuenta autorizada antes de incorporar al resto del personal.
 
-## Seguridad y estado actual
+El acceso de Google no queda operativo hasta que se complete el paso 3. La cuenta conectada en Gmail no sustituye al cliente OAuth de Google.
 
-La configuración inspeccionada de Supabase todavía permite el registro de cuentas (`disable_signup = false`), aunque una cuenta sin fila en `hotel_staff` no puede entrar al panel. Antes de habilitar el uso real, desactivá el registro público y gestioná al personal mediante invitaciones. No se cambió esta configuración ni se ejecutaron migraciones en producción: la rama de preview actual es temporal y no sirve como entorno de validación persistente.
+## Invitar y autorizar a un trabajador
 
-Los usuarios en `hotel_staff` tienen los mismos permisos; aún no existen roles de administrador/solo lectura. Si se necesitan niveles distintos, definirlos antes de habilitar el panel al equipo.
+1. En Supabase Dashboard → **Authentication → Users → Invite user**, invita la dirección Google/Gmail individual del trabajador. El trabajador debe completar la invitación usando exactamente esa dirección.
+2. Cuando el usuario aparezca en `auth.users`, autorízalo con su UUID desde el SQL Editor del proyecto:
+
+   ```sql
+   insert into public.hotel_staff (id)
+   select id
+   from auth.users
+   where lower(email) = lower('empleado@gmail.com')
+   on conflict (id) do nothing;
+   ```
+
+3. El trabajador abre `/recepcion.html` y elige **Continuar con Google**. Si Supabase no vincula automáticamente la identidad Google verificada con la cuenta invitada, revisa la configuración de identity linking y prueba con una sola cuenta antes de dar acceso al equipo.
+
+Para quitar acceso al panel, elimina su fila de `public.hotel_staff`. Para revocar también la identidad, deshabilita o elimina el usuario desde Supabase Auth. La base no tiene roles diferentes: todos los usuarios autorizados tienen los mismos permisos.
+
+## Seguridad
+
+- El código solo expone la publishable key de Supabase; nunca requiere una service-role key en el navegador.
+- Las políticas RLS de edición de guía y pedidos deben comprobar `hotel_staff.id = auth.uid()`; estar autenticado por sí solo no alcanza.
+- Mantén desactivado el registro público y gestiona las cuentas mediante invitaciones. El personal autorizado se controla aparte en `hotel_staff`.
+- Las migraciones deben quedar aplicadas en la instancia que use el hotel: asignación de pedidos, borradores por trabajador y endurecimiento de RLS.
