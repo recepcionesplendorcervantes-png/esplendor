@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Información, servicios y experiencias para huéspedes del Esplendor Hotel Cervantes en Montevideo."
+    />
+    <meta name="theme-color" content="#38291f" />
+    <title>Esplendor Cervantes | Guía del huésped</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+  <header>
+    <aside>
+      <img
+        class="brand"
+        src="brand.png"
+        alt="Esplendor by Wyndham Montevideo Cervantes"
+      />
+      <div>
+        <button class="pill" id="requestBtn" onclick="newRequest()">
+          Hacer un pedido</button
+        ><button hidden id="mine" class="pill" onclick="openHistory()">
+          Mis pedidos</button
+        ><button class="pill" onclick="contact.showModal()">
+          <img src="icons/phone.svg" alt="" aria-hidden="true" />Recepción
+        </button>
+      </div>
+    </aside>
+    <section>
+      <div class="line">MONTEVIDEO CERVANTES</div>
+      <h1>Bienvenidos</h1>
+      <em>Bem-vindos<i></i>Welcome</em>
+    </section>
+    <select id="language" aria-label="Idioma / Language">
+      <option value="es">Español</option>
+      <option value="pt">Português</option>
+      <option value="en">English</option>
+    </select>
+  </header>
+  <nav aria-label="Secciones de la guía"></nav>
+  <main id="main-content"></main>
+  <footer>
+    <strong>ESPLENDOR<small>CERVANTES</small></strong
+    ><br /><a href="https://maps.google.com/?q=Soriano+868+Montevideo"
+      >Soriano 868, Montevideo 11100</a
+    ><a href="tel:+59829001900">+598 2900 1900</a
+    ><a href="https://esplendorcervantes.com">esplendorcervantes.com</a><br /><a
+      href="recepcion.html"
+      >Acceso del personal</a
+    >
+  </footer>
+  <dialog id="contact">
+    <button onclick="contact.close()" aria-label="Cerrar">×</button>
+    <h3>Recepción</h3>
+    <p>Desde tu habitación, marcá el interno 0.</p>
+    <a href="tel:+59829001900">Llamar al +598 2900 1900</a><br /><a
+      class="pill dark"
+      href="https://wa.me/59895738806"
+      >WhatsApp · +598 95 738 806</a
+    >
+  </dialog>
+  <dialog id="qr">
+    <button onclick="qr.close()" aria-label="Cerrar">×</button>
+    <h3>Wi-Fi</h3>
+    <p>Escaneá el código para conectarte.</p>
+    <img src="wifi.png" alt="Código QR de Wi-Fi" />
+  </dialog>
+  <dialog id="order">
+    <button onclick="order.close()" aria-label="Cerrar">×</button>
+    <h3>Pedido a recepción</h3>
+    <div id="quick"></div>
+    <form id="send">
+      <div class="fields">
+        <div>Nombre<input name="guest" maxlength="80" required /></div>
+        <div>Habitación<input name="room" maxlength="10" required /></div>
+      </div>
+      ¿Qué necesitás?<textarea
+        name="message"
+        required
+        maxlength="600"
+      ></textarea
+      ><button class="pill dark">Enviar pedido</button>
+    </form>
+    <p id="result" role="status"></p>
+  </dialog>
+  <dialog id="tracking">
+    <button aria-label="Cerrar" onclick="tracking.close()">×</button>
+    <h3>Mis pedidos</h3>
+    <p>
+      Solo en este navegador durante 7 días. Actualización cada 15 segundos.
+    </p>
+    <div id="tickets" aria-live="polite"></div>
+    <p id="warning"></p>
+    <button
+      class="pill dark"
+      onclick="
+        tracking.close();
+        newRequest();
+      "
+    >
+      Nuevo pedido</button
+    ><button id="forget">Olvidar historial de este dispositivo</button>
+  </dialog>
+  <script src="languages.js"></script>
+  <script src="guide.js"></script>
+  <script>
+    const nav = document.querySelector("nav");
+    nav.innerHTML = tabs
+      .map((t, i) => `<button onclick="show(${i})">${tr(t)}</button>`)
+      .join("");
+    let current = 0;
+    function show(n) {
+      current = n;
+      Array.from(nav.children).forEach((el, i) => {
+        el.classList.toggle("active", i === n);
+        if (i === n)
+          nav.scrollLeft =
+            el.offsetLeft - nav.clientWidth / 2 + el.offsetWidth / 2;
+      });
+      document.querySelector("main").innerHTML =
+        `<label>${tr("GUÍA DEL HUÉSPED")}</label><h2>${tr(n ? tabs[n] : "Horarios y servicios")}</h2><div class="grid ${n ? "details" : ""}">` +
+        (n
+          ? data[n].map(
+              ([title, ...lines], index) =>
+                `<article>${n === 3 ? "" : `<img class="experience" alt="" src="${{ 1: ["prim", "el-m"], 2: ["mont", "colo"], 4: ["pizz", "bode"] }[n][index]}.webp">`}<h3>${tr(title)}</h3>${lines.map((l) => `<p>${tr(l)}</p>`).join("")}<a class="pill dark" href="https://wa.me/59895738806?text=${encodeURIComponent(tr("Hola, quisiera consultar por ") + tr(title))}">${tr("Consultar por WhatsApp")}</a> <button class="pill dark" onclick="newRequest(5,this.closest('article').querySelector('h3').textContent)">${tr("Solicitar reserva")}</button></article>`,
+            )
+          : services.map(
+              ([icon, title, info]) =>
+                `<article ${icon === "wifi" ? 'class=click onclick="qr.showModal()"' : ""}><img alt="" src="icons/${icon}.svg"><div><b>${tr(title)}</b><span>${icon === "wifi" ? "<button>" + tr(info) + "</button>" : tr(info)}</span></div></article>`,
+            )
+        ).join("") +
+        "</div>";
+    }
+    show(0);
+    api("hotel_guide")
+      .then(([row]) => {
+        apply(row.content);
+        show(current);
+      })
+      .catch(() => console.warn("Guía original"));
+  </script>
+  <script src="requests.js"></script>
+  </body>
+</html>
