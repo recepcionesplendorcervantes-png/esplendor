@@ -13,7 +13,29 @@
   if (!window.APP_DEMO) return;
 
   const databaseKey = "esplendor.demo.database.v1";
+  const demoIdentityKey = "esplendor.demo.staff.v1";
   const statuses = ["Pendiente", "En curso", "Resuelto"];
+
+  function identityForEmail(value) {
+    const email = String(value || "recepcion@example.test").trim().toLowerCase();
+    let hash = 2166136261;
+    for (const character of email) {
+      hash ^= character.charCodeAt(0);
+      hash = Math.imul(hash, 16777619);
+    }
+    return {
+      id: `demo-staff-${(hash >>> 0).toString(16).padStart(8, "0")}`,
+      email,
+    };
+  }
+
+  function currentIdentity() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(demoIdentityKey) || "null");
+      if (saved?.id?.startsWith("demo-staff-") && saved.email) return saved;
+    } catch {}
+    return identityForEmail("recepcion@example.test");
+  }
 
   function copy(value) {
     return JSON.parse(JSON.stringify(value));
@@ -52,28 +74,38 @@
   }
 
   window.demoApi = async (path, method = "GET", body) => {
+    database = readDatabase();
     const [resource, query = ""] = path.split("?", 2);
     const params = new URLSearchParams(query);
 
     if (resource === "token" && params.get("grant_type") === "password") {
+      const identity = identityForEmail(body?.email);
+      try {
+        sessionStorage.setItem(demoIdentityKey, JSON.stringify(identity));
+      } catch {}
       return {
-        access_token: "demo-access-token",
-        refresh_token: "demo-refresh-token",
+        access_token: `${identity.id}-access-token`,
+        refresh_token: `${identity.id}-refresh-token`,
         expires_in: 3600,
       };
     }
     if (resource === "token" && params.get("grant_type") === "refresh_token") {
+      const identity = currentIdentity();
       return {
-        access_token: "demo-access-token-refreshed",
-        refresh_token: "demo-refresh-token",
+        access_token: `${identity.id}-refreshed-token`,
+        refresh_token: `${identity.id}-refresh-token`,
         expires_in: 3600,
       };
     }
-    if (resource === "logout") return null;
-    if (resource === "user" && method === "GET")
-      return { id: "demo-staff", email: "recepcion@example.test" };
+    if (resource === "logout") {
+      try {
+        sessionStorage.removeItem(demoIdentityKey);
+      } catch {}
+      return null;
+    }
+    if (resource === "user" && method === "GET") return currentIdentity();
     if (resource === "hotel_staff" && method === "GET")
-      return [{ id: "demo-staff" }];
+      return [{ id: currentIdentity().id }];
     if (resource === "hotel_guide" && method === "GET")
       return [{ id: 1, content: copy(database.guide) }];
     if (resource === "hotel_guide" && method === "PATCH") {
@@ -126,7 +158,7 @@
       }
       if (Object.prototype.hasOwnProperty.call(body || {}, "assigned_to")) {
         const assignee = body.assigned_to || null;
-        if (assignee !== null && assignee !== "demo-staff") return [];
+        if (assignee !== null && !String(assignee).startsWith("demo-staff-")) return [];
         order.assigned_to = assignee;
         changed = true;
       }
@@ -144,6 +176,7 @@
     localStorage.removeItem("esplendor.demo.guideDraft.v1");
     try {
       sessionStorage.removeItem("esplendor.staff.session.v1");
+      sessionStorage.removeItem(demoIdentityKey);
     } catch {}
     database = { guide: {}, orders: [] };
   };

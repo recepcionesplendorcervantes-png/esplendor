@@ -135,6 +135,28 @@ test("logout sends the active bearer token and clears the tab session", async ()
   assert.equal(storage.getItem("esplendor.staff.session.v1"), null);
 });
 
+test("Supabase upserts can request merge-duplicates without changing other API calls", async () => {
+  const storage = new MemoryStorage();
+  let draftRequest;
+  const context = loadGuide({
+    sessionStorage: storage,
+    fetch: async (url, options) => {
+      draftRequest = { url, options };
+      return response([{ staff_id: "staff-id", content: {} }]);
+    },
+  });
+
+  const [draft] = await vm.runInContext(
+    'api("hotel_guide_drafts?on_conflict=staff_id", "POST", { staff_id: "staff-id", content: {} }, false, "resolution=merge-duplicates,return=representation")',
+    context,
+  );
+  assert.equal(draft.staff_id, "staff-id");
+  assert.equal(
+    draftRequest.options.headers.Prefer,
+    "resolution=merge-duplicates,return=representation",
+  );
+});
+
 test("password login does not send an old bearer token", async () => {
   const storage = new MemoryStorage({
     "esplendor.staff.session.v1": JSON.stringify({

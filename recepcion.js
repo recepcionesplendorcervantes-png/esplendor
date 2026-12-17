@@ -14,11 +14,10 @@ const guideFields = byId("guideFields");
 const guidePreview = byId("guidePreview");
 const previewContent = byId("previewContent");
 const demoMode = Boolean(window.APP_DEMO);
-const draftKey = demoMode
-  ? "esplendor.demo.guideDraft.v1"
-  : "esplendor.guideDraft.v1";
+const draftKey = "esplendor.demo.guideDraft.v1";
 
 let editorReady = false;
+let draftExists = false;
 let dashboardTimer = null;
 let historyRows = [];
 let ready = false;
@@ -99,42 +98,78 @@ function getPreviewGroups() {
   );
 }
 
-function restoreGuideDraft() {
+async function restoreGuideDraft() {
+  draftExists = false;
   try {
-    const draft = JSON.parse(localStorage.getItem(draftKey) || "null");
+    let draft;
+    if (demoMode) {
+      draft = JSON.parse(localStorage.getItem(draftKey) || "null");
+    } else {
+      [draft] = await api(
+        `hotel_guide_drafts?staff_id=eq.${currentStaffId}&select=content,updated_at`,
+      );
+    }
     if (!draft?.content) return;
+    draftExists = true;
     for (const [name, value] of Object.entries(draft.content)) {
       const field = editorForm.elements.namedItem(name);
       if (field) field.value = value;
     }
+    byId("draftStatus").textContent = demoMode
+      ? "Se recuperó un borrador local de demostración."
+      : "Se recuperó tu borrador desde Supabase.";
+  } catch (error) {
     byId("draftStatus").textContent =
-      "Se recuperó un borrador local guardado en este navegador.";
-  } catch {
-    byId("draftStatus").textContent =
-      "No se pudo leer el borrador guardado en este navegador.";
+      !demoMode && [400, 404].includes(error.status)
+        ? "Falta la tabla de borradores en Supabase; aplicá la migración indicada en el README."
+        : "No se pudo leer el borrador guardado.";
   }
 }
 
-function saveGuideDraft() {
+async function saveGuideDraft() {
+  const content = readGuideContent();
+  const savedAt = new Date().toISOString();
   try {
-    localStorage.setItem(
-      draftKey,
-      JSON.stringify({ savedAt: new Date().toISOString(), content: readGuideContent() }),
-    );
+    if (demoMode) {
+      localStorage.setItem(draftKey, JSON.stringify({ savedAt, content }));
+    } else {
+      await api(
+        "hotel_guide_drafts?on_conflict=staff_id",
+        "POST",
+        { staff_id: currentStaffId, content, updated_at: savedAt },
+        false,
+        "resolution=merge-duplicates,return=representation",
+      );
+    }
+    draftExists = true;
+    byId("draftStatus").textContent = demoMode
+      ? "Borrador guardado solo en esta demostración local; todavía no está publicado."
+      : "Borrador guardado en Supabase para tu usuario; todavía no está publicado.";
+  } catch (error) {
     byId("draftStatus").textContent =
-      "Borrador guardado solo en este navegador; todavía no está publicado.";
-  } catch {
-    byId("draftStatus").textContent =
-      "No se pudo guardar el borrador en este navegador.";
+      !demoMode && [400, 404].includes(error.status)
+        ? "No se pudo guardar: falta aplicar la migración de borradores de Supabase."
+        : "No se pudo guardar el borrador. Revisá la conexión y volvé a intentar.";
   }
 }
 
-function discardGuideDraft() {
-  if (!confirm("¿Descartar el borrador y volver al último contenido cargado?"))
+async function discardGuideDraft() {
+  if (!confirm("¿Descartar el borrador y volver al último contenido publicado?"))
     return;
   try {
-    localStorage.removeItem(draftKey);
-  } catch {}
+    if (demoMode) localStorage.removeItem(draftKey);
+    else if (draftExists)
+      await api(
+        `hotel_guide_drafts?staff_id=eq.${currentStaffId}`,
+        "DELETE",
+      );
+  } catch {
+    byId("draftStatus").textContent = demoMode
+      ? "No se pudo borrar el borrador local de demostración."
+      : "No se pudo borrar el borrador de Supabase.";
+    return;
+  }
+  draftExists = false;
   for (const [name] of Object.entries(readGuideContent())) {
     const field = editorForm.elements.namedItem(name);
     const [groupIndex, rowIndex, fieldIndex] = name.split(",").map(Number);
@@ -212,7 +247,7 @@ async function openStaffPanel() {
   if (!guideRow) throw Error("No se encontró la guía del hotel.");
   apply(guideRow.content || {});
   buildGuideEditor();
-  restoreGuideDraft();
+  await restoreGuideDraft();
   loginForm.reset();
   loginForm.hidden = true;
   staffPanel.hidden = false;
@@ -285,20 +320,33 @@ editorForm.onsubmit = async (event) => {
   event.preventDefault();
   if (!confirm("¿Publicar estos cambios en la guía del huésped?")) return;
   byId("saved").textContent = "Guardando…";
+  let content;
   try {
-    const content = readGuideContent();
+    content = readGuideContent();
     await api("hotel_guide?id=eq.1", "PATCH", { content });
     apply(content);
-    try {
-      localStorage.removeItem(draftKey);
-    } catch {}
-    byId("draftStatus").textContent = "";
-    byId("saved").textContent = demoMode
-      ? "Cambios guardados solo en esta demostración local."
-      : "Publicado. Recargá la guía del huésped para ver los cambios.";
   } catch {
     byId("saved").textContent =
       "No se pudo publicar. Revisá tu sesión y volvé a intentar.";
+    return;
+  }
+
+  byId("saved").textContent = demoMode
+    ? "Cambios guardados solo en esta demostración local."
+    : "Publicado en Supabase. Recargá la guía del huésped para ver los cambios.";
+  try {
+    if (demoMode) localStorage.removeItem(draftKey);
+    else if (draftExists)
+      await api(
+        `hotel_guide_drafts?staff_id=eq.${currentStaffId}`,
+        "DELETE",
+      );
+    draftExists = false;
+    byId("draftStatus").textContent = "";
+  } catch {
+    byId("draftStatus").textContent = demoMode
+      ? "La guía se publicó, pero no se pudo borrar el borrador local de demostración."
+      : "La guía se publicó, pero no se pudo borrar el borrador guardado en Supabase.";
   }
 };
 

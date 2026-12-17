@@ -145,7 +145,7 @@ async function refreshStaffSession() {
   return refreshPromise;
 }
 
-async function api(path, method = "GET", body, auth = false) {
+async function api(path, method = "GET", body, auth = false, prefer = "") {
   if (window.APP_DEMO) return window.demoApi(path, method, body, auth);
 
   const passwordGrant = auth && path.startsWith("token?grant_type=password");
@@ -167,6 +167,7 @@ async function api(path, method = "GET", body, auth = false) {
     if (token && !passwordGrant && !refreshGrant)
       headers.Authorization = "Bearer " + token;
     if (method === "PATCH") headers.Prefer = "return=representation";
+    else if (prefer) headers.Prefer = prefer;
     return fetch(
       `${SUPABASE_URL}/${auth ? "auth" : "rest"}/v1/${path}`,
       { method, headers, body: JSON.stringify(body), cache: "no-store" },

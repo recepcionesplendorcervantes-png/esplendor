@@ -26,14 +26,19 @@ class MemoryStorage {
   }
 }
 
-function startDemo(hostname = "localhost", search = "") {
+function startDemo(
+  hostname = "localhost",
+  search = "",
+  localStorage = new MemoryStorage(),
+  sessionStorage = new MemoryStorage(),
+) {
   let nextId = 1;
   const context = {
     window: {},
     location: { hostname, search },
     URLSearchParams,
-    localStorage: new MemoryStorage(),
-    sessionStorage: new MemoryStorage(),
+    localStorage,
+    sessionStorage,
     Date,
     Math,
     crypto: {
@@ -106,6 +111,37 @@ test("demo requests can be created, listed and tracked without Supabase", async 
   });
   assert.equal(tracked.receipt, id);
   assert.equal(tracked.state, "En curso");
+});
+
+test("demo staff accounts are separate while sharing the same order store", async () => {
+  const sharedStorage = new MemoryStorage();
+  const first = startDemo("localhost", "", sharedStorage);
+  const second = startDemo("localhost", "", sharedStorage);
+
+  await first.window.demoApi("token?grant_type=password", "POST", {
+    email: "one@example.test",
+    password: "demo-only",
+  });
+  await second.window.demoApi("token?grant_type=password", "POST", {
+    email: "two@example.test",
+    password: "demo-only",
+  });
+  const firstUser = await first.window.demoApi("user");
+  const secondUser = await second.window.demoApi("user");
+  assert.notEqual(firstUser.id, secondUser.id);
+
+  const id = await first.window.demoApi("rpc/hotel_request", "POST", {
+    guest_name: "Huésped demo",
+    room_number: "12",
+    details: "Prueba multiusuario",
+  });
+  await first.window.demoApi(`hotel_orders?id=eq.${id}`, "PATCH", {
+    assigned_to: firstUser.id,
+  });
+  const [visibleToSecondWorker] = await second.window.demoApi("hotel_orders");
+  assert.equal(visibleToSecondWorker.id, id);
+  assert.equal(visibleToSecondWorker.assigned_to, firstUser.id);
+  assert.notEqual(visibleToSecondWorker.assigned_to, secondUser.id);
 });
 
 test("demo mode enforces order limits and supports guide drafts", async () => {

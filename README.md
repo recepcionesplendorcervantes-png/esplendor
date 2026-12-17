@@ -16,7 +16,11 @@ Luego abrí `http://localhost:8080`. El panel del personal está en [`/recepcion
 
 La aplicación ya está configurada para el backend Supabase asociado. La clave que aparece en el frontend es una **publishable key**; nunca la reemplaces por una `secret` o `service_role` key.
 
-Para que funcionen los pedidos y el panel, el proyecto necesita las tablas `hotel_guide`, `hotel_orders` y `hotel_staff`, además de las funciones RPC `hotel_request` y `hotel_track`. El panel requiere que el usuario haya iniciado sesión y esté autorizado en `hotel_staff`. El acceso no se crea desde esta página: debe prepararlo un administrador del proyecto.
+Para que funcionen los pedidos y el panel, el proyecto necesita las tablas `hotel_guide`, `hotel_orders` y `hotel_staff`, además de las funciones RPC `hotel_request` y `hotel_track`. El contenido publicado y los pedidos compartidos se guardan en Supabase. Cada trabajador inicia sesión con su propia cuenta y solo entra al panel si su UUID está en `hotel_staff`; ver [alta multiusuario](./supabase/STAFF_ONBOARDING.md). No compartan cuentas ni contraseñas.
+
+Los borradores de la guía se guardan en `hotel_guide_drafts`, separados por trabajador y protegidos por RLS, cuando se aplique `supabase/migrations/20261217200000_staff_guide_drafts.sql`. Las migraciones de asignación y borradores están versionadas en este repo, pero no se ejecutaron en producción porque todavía no hay un entorno de desarrollo persistente verificado.
+
+Supabase es el almacenamiento principal de los datos compartidos del proyecto. La preferencia de idioma, los IDs de seguimiento del navegador y la sesión Auth permanecen en el dispositivo como estado/preferencias por dispositivo; las credenciales de sesión no se guardan como filas en la base. Los datos de demostración se mantienen aislados en almacenamiento local. Los archivos estáticos (fotos, marca e iconos) siguen versionados junto al sitio, no en Supabase Storage.
 
 Si conectás otra instancia, actualizá el endpoint y la clave pública en `guide.js`, y asegurate de que esa instancia tenga las mismas políticas de acceso y funciones. No publiques credenciales de personal en el código.
 
@@ -36,9 +40,11 @@ Ejecutá las comprobaciones sin instalar dependencias:
 
 Para el flujo manual aislado, abrí la guía, enviá un pedido con datos ficticios, entrá a `/recepcion.html` con cualquier credencial de prueba, filtrá/asigná/cambiá el estado y volvé a `Mis pedidos` para confirmar el seguimiento. Los datos de ambas páginas comparten el almacenamiento local de ese navegador; el botón de recepción los reinicia.
 
-La sesión real de recepción se conserva solo en la pestaña del navegador y se renueva con el refresh token. El editor permite guardar un borrador local, previsualizarlo y confirmar antes de publicarlo. La bandeja combina búsqueda, filtros por fecha/estado/responsable, asignación personal de pedidos y aviso de pedidos nuevos. Actualiza cada 15 segundos. La tabla `hotel_orders` no está en la publicación Realtime; se mantuvo polling por ahora. Habilitar Realtime requeriría verificar primero las políticas de acceso y acordar la latencia deseada.
+Los avisos internos (contador de pedidos nuevos, sonido y acciones de recepción) solo existen en `/recepcion.html`; la página del huésped no carga ese script ni esos controles. El huésped sí recibe confirmación y puede consultar únicamente los estados de sus propios IDs de seguimiento.
 
-La asignación requiere `supabase/migrations/20261217190000_order_assignment.sql`. La migración agrega una referencia opcional a un usuario autorizado de `hotel_staff`; el panel detecta si falta y desactiva esa acción. Está versionada aquí, pero **no se aplicó a producción**. Primero hay que ejecutarla y probarla en una instancia de desarrollo verificada.
+La sesión Auth del personal se conserva solo en la pestaña y se renueva con el refresh token. El editor permite guardar un borrador en Supabase por usuario, previsualizarlo y confirmar antes de publicar; la demostración local usa borradores locales. La bandeja combina búsqueda, filtros por fecha/estado/responsable, asignación personal de pedidos y aviso de pedidos nuevos. Actualiza cada 15 segundos. La tabla `hotel_orders` no está en la publicación Realtime; se mantuvo polling por ahora. Habilitar Realtime requeriría verificar primero las políticas de acceso y acordar la latencia deseada.
+
+La asignación requiere `supabase/migrations/20261217190000_order_assignment.sql`; los borradores, `supabase/migrations/20261217200000_staff_guide_drafts.sql`. La primera agrega una referencia opcional a un usuario autorizado de `hotel_staff`; la segunda crea almacenamiento de borradores con RLS por usuario. El panel detecta si falta una migración y desactiva la función correspondiente. Ambas están versionadas aquí, pero **no se aplicaron a producción**. Primero hay que ejecutarlas y probarlas en una instancia de desarrollo persistente y verificada.
 
 ## Privacidad y retención
 
