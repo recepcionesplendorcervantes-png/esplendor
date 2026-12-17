@@ -92,13 +92,42 @@
     #list article {
       max-width: none;
       display: grid;
-      grid-template-columns: 1fr 2fr auto;
+      grid-template-columns: minmax(130px, 0.9fr) minmax(180px, 2fr) minmax(190px, 1.1fr);
       gap: 18px;
       border-left: 4px solid var(--tone);
     }
     #list select {
       color: var(--tone);
       margin: 0;
+      width: 100%;
+    }
+    .order-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .assignment-tools {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 8px;
+    }
+    .assignment-state {
+      color: #65584c;
+      font-size: 12px;
+      line-height: 1.35;
+    }
+    #list .order-controls button {
+      border: 1px solid #ded4ca;
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: #faf7f2;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    #list .order-controls button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
     }
     #list p {
       margin: 0;
@@ -162,15 +191,25 @@
       ><strong>ESPLENDOR<small>CERVANTES</small></strong></a
     >
   </header>
+  <div id="demoNotice" class="demo-notice" role="status" hidden>
+    <strong>Modo de demostración.</strong> Los pedidos, estados y cambios de guía se guardan solo en este navegador.
+    <button type="button" class="pill" id="resetDemo">Reiniciar datos de prueba</button>
+  </div>
   <main>
     <label>ACCESO DEL PERSONAL</label>
     <h2>Recepción</h2>
     <form id="login">
-      Correo<input type="email" name="email" required />Contraseña<input
+      <label for="loginEmail">Correo</label>
+      <input id="loginEmail" type="email" name="email" autocomplete="username" required />
+      <label for="loginPassword">Contraseña</label>
+      <input
+        id="loginPassword"
         type="password"
         name="password"
+        autocomplete="current-password"
         required
-      /><button class="pill dark">Ingresar</button>
+      />
+      <button class="pill dark" type="submit">Ingresar</button>
     </form>
     <p role="status" id="notice"></p>
     <section hidden id="panel">
@@ -182,282 +221,65 @@
         <div class="bar">
           <span id="sync">Actualización cada 15 segundos</span
           ><button id="sound" aria-pressed="false">Activar sonido</button
-          ><button onclick="load()">↻ Actualizar</button>
+          ><button type="button" id="refreshOrders">↻ Actualizar</button>
         </div>
         <div id="stats"></div>
+        <p id="assignmentNotice" class="connection-notice" role="status" hidden></p>
         <div id="summary">
           <h3>Solicitudes</h3>
-          <span id="count"></span>
+          <div class="summary-tools">
+            <span id="newCount" hidden></span>
+            <button type="button" id="markSeen" hidden>Marcar nuevos como vistos</button>
+            <span id="count"></span>
+          </div>
         </div>
         <div class="bar">
           <input
             type="search"
             id="roomQuery"
-            placeholder="Buscar habitación"
-            aria-label="Habitación"
+            placeholder="Buscar habitación, huésped o pedido"
+            aria-label="Buscar por habitación, huésped o pedido"
           /><select id="period" aria-label="Período">
             <option>Todo el historial</option>
             <option>Hoy</option></select
           ><select aria-label="Estado" id="filter">
-            <option>Todos</option>
+            <option value="">Todos los estados</option>
             <option>Pendiente</option>
             <option>En curso</option>
             <option>Resuelto</option>
+          </select>
+          <select aria-label="Responsable" id="ownerFilter">
+            <option value="all">Todos los responsables</option>
+            <option value="unassigned">Sin responsable</option>
+            <option value="mine">A mi cargo</option>
+            <option value="other">A cargo de otra persona</option>
           </select>
         </div>
         <div id="list"></div>
       </div>
       <form hidden id="editor">
-        <button class="pill dark">Publicar cambios</button>
+        <div id="guideFields"></div>
+        <div class="bar editor-actions">
+          <button type="button" class="pill" id="saveDraft">Guardar borrador</button>
+          <button type="button" class="pill" id="previewGuide">Previsualizar</button>
+          <button type="button" id="discardDraft">Descartar borrador</button>
+          <button class="pill dark" type="submit">Publicar cambios</button>
+        </div>
+        <p id="draftStatus" role="status"></p>
         <p id="saved" role="status"></p>
       </form>
       <div hidden id="code"><h3>Guía del huésped</h3></div>
     </section>
     <a href="/">← Ver guía pública</a>
   </main>
+  <dialog id="guidePreview">
+    <button type="button" aria-label="Cerrar" onclick="document.getElementById('guidePreview').close()">×</button>
+    <h3>Vista previa sin publicar</h3>
+    <div id="previewContent"></div>
+  </dialog>
   <script src="qrcode.js"></script>
+  <script src="demo-backend.js"></script>
   <script src="guide.js"></script>
-  <script>
-    const el = (tag, parent, text = "") => {
-      const item = document.createElement(tag);
-      item.textContent = text;
-      parent.append(item);
-      return item;
-    };
-    login.onsubmit = async (e) => {
-      e.preventDefault();
-      notice.textContent = "Verificando…";
-      try {
-        token = (
-          await api(
-            "token?grant_type=password",
-            "POST",
-            Object.fromEntries(new FormData(login)),
-            true,
-          )
-        ).access_token;
-        if (!(await api("hotel_staff")).length) throw Error();
-        apply((await api("hotel_guide"))[0].content);
-        groups.forEach((group, i) => {
-          const section = document.createElement("details");
-          editor.prepend(section);
-          el("summary", section, tabs[i]);
-          group.forEach((row, j) =>
-            row.forEach((v, k) => {
-              if (!i && !k) return;
-              const title = k === (i ? 0 : 1);
-              if (title) el("b", section, v);
-              const field = el(title ? "input" : "textarea", section);
-              field.value = v;
-              field.name = [i, j, k];
-              field.required = true;
-            }),
-          );
-        });
-        login.reset();
-        login.hidden = true;
-        panel.hidden = false;
-        notice.textContent = "";
-        load();
-        setInterval(load, 15000);
-      } catch {
-        token = "";
-        notice.textContent =
-          "No se pudo ingresar. Revisá la conexión, los datos y el permiso de personal.";
-      }
-    };
-    const buttons = document.querySelectorAll("nav button");
-    [orders, editor, code].forEach(
-      (view, i) =>
-        (buttons[i].onclick = () => {
-          [orders, editor, code].forEach((v, j) => {
-            v.hidden = i !== j;
-            buttons[j].classList.toggle("active", i === j);
-          });
-          if (!i) load();
-        }),
-    );
-    logout.onclick = async () => {
-      try {
-        await api("logout", "POST", undefined, true);
-      } finally {
-        location.reload();
-      }
-    };
-    editor.onsubmit = async (e) => {
-      e.preventDefault();
-      saved.textContent = "Guardando…";
-      try {
-        await api("hotel_guide?id=eq.1", "PATCH", {
-          content: Object.fromEntries(new FormData(editor)),
-        });
-        saved.textContent = "Publicado. Recargá la guía para ver los cambios.";
-      } catch {
-        saved.textContent = "No se pudo publicar. Revisá tu sesión.";
-      }
-    };
-    let historyRows = [],
-      ready = false,
-      audio,
-      enabled = false,
-      version = 0;
-    const zone = { timeZone: "America/Montevideo" },
-      day = (date) => new Date(date).toLocaleDateString("es-UY", zone);
-    const tones = ["#865c36", "#ac3830", "#926100", "#237056"];
-    function chime() {
-      if (!enabled) return;
-      [660, 880].forEach((hz, i) => {
-        const oscillator = audio.createOscillator(),
-          gain = audio.createGain(),
-          start = audio.currentTime + i * 0.2;
-        oscillator.frequency.value = hz;
-        gain.gain.setValueAtTime(0.1, start);
-        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.4);
-        oscillator.connect(gain).connect(audio.destination);
-        oscillator.start(start);
-        oscillator.stop(start + 0.41);
-      });
-    }
-    sound.onclick = async () => {
-      try {
-        audio ??= new AudioContext();
-        await audio.resume();
-        enabled = !enabled;
-        sound.setAttribute("aria-pressed", enabled);
-        sound.textContent = enabled ? "Desactivar sonido" : "Activar sonido";
-        chime();
-      } catch {
-        sound.textContent = "Audio no disponible";
-      }
-    };
-    filter.onchange = period.onchange = roomQuery.oninput = render;
-    async function load() {
-      const request = ++version;
-      try {
-        const incoming = [];
-        for (let offset = 0; ; offset += 500) {
-          const page = await api(
-            "hotel_orders?order=created_at.desc,id.desc&limit=500&offset=" +
-              offset,
-          );
-          if (request !== version) return;
-          incoming.push(...page);
-          if (page.length < 500) break;
-        }
-        const known = new Set(historyRows.map((r) => r.id));
-        if (ready && incoming.some((r) => !known.has(r.id))) chime();
-        ready = true;
-        historyRows = incoming;
-        sync.textContent =
-          "Actualizado " +
-          new Date().toLocaleTimeString("es-UY", zone) +
-          " · cada 15 s";
-        if (!list.contains(document.activeElement)) render();
-      } catch {
-        sync.textContent =
-          "Sin actualizar. Revisá la conexión o volvé a ingresar.";
-      }
-    }
-    function render() {
-      const today = day(Date.now());
-      stats.replaceChildren();
-      ["Recibidos hoy", "Pendientes", "En curso", "Resueltos"].forEach(
-        (label, i) => {
-          const btn = el("button", stats, label);
-          btn.style.setProperty("--tone", tones[i]);
-          el(
-            "b",
-            btn,
-            historyRows.filter((r) =>
-              i
-                ? r.status === filter.options[i].value
-                : day(r.created_at) === today,
-            ).length,
-          );
-          btn.onclick = () => {
-            filter.selectedIndex = i;
-            period.selectedIndex = i ? 0 : 1;
-            roomQuery.value = "";
-            render();
-          };
-        },
-      );
-      const query = roomQuery.value.trim().toLowerCase();
-      const rows = historyRows.filter(
-        (r) =>
-          (!query || r.room.trim().toLowerCase() === query) &&
-          (!period.selectedIndex || day(r.created_at) === today) &&
-          (!filter.selectedIndex || r.status === filter.value),
-      );
-      count.textContent =
-        rows.length + " de " + historyRows.length + " pedidos";
-      list.replaceChildren();
-      if (!rows.length) el("p", list, "No hay pedidos para mostrar.");
-      for (const row of rows) {
-        const card = el("article", list);
-        const info = el("div", card);
-        el("b", info, "Hab. " + row.room + " · " + row.guest);
-        el(
-          "span",
-          info,
-          new Date(row.created_at).toLocaleString("es-UY", {
-            timeZone: "America/Montevideo",
-          }),
-        );
-        el("p", card, row.message);
-        const state = el("select", card);
-        for (const opt of Array.from(filter.options).slice(1))
-          state.add(new Option(opt.value, opt.value));
-        state.value = row.status;
-        card.style.setProperty("--tone", tones[state.selectedIndex + 1]);
-        state.setAttribute("aria-label", "Estado habitación " + row.room);
-        state.onchange = async () => {
-          state.disabled = true;
-          try {
-            await api("hotel_orders?id=eq." + row.id, "PATCH", {
-              status: state.value,
-            });
-            notice.textContent = "";
-            await load();
-          } catch {
-            state.value = row.status;
-            state.disabled = false;
-            notice.textContent = "No se pudo cambiar el estado.";
-          }
-        };
-      }
-    }
-    const preview = /\.e2b\.app$|localhost|127\.0\.0\.1/.test(
-      location.hostname,
-    );
-    if (preview)
-      el(
-        "p",
-        code,
-        "Vista previa: este QR es temporal. Para imprimirlo, abrí este panel desde el dominio definitivo.",
-      );
-    const sign = el("div", code);
-    sign.id = "sign";
-    const logo = el("img", sign);
-    logo.src = "brand.png";
-    logo.alt = "Esplendor by Wyndham";
-    el("h3", sign, "Montevideo Cervantes");
-    el("p", sign, "Guía del huésped · Guia do hóspede · Guest guide");
-    const qr = qrcode(0, "M");
-    qr.addData(location.origin + "/");
-    qr.make();
-    const svg = qr.createSvgTag(7, 30);
-    sign.insertAdjacentHTML("beforeend", svg);
-    el("p", sign, location.origin + "/");
-    const link = el("a", code, "Descargar QR");
-    link.href = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
-    link.download = "guia.svg";
-    link.className = "pill dark";
-    if (!preview) {
-      const printBtn = el("button", code, "Imprimir cartel");
-      printBtn.className = "pill dark";
-      printBtn.onclick = () => window.print();
-    }
-  </script>
+  <script src="recepcion.js"></script>
   </body>
 </html>

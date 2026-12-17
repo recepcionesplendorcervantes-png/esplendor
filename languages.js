@@ -9,6 +9,9 @@ Llamar al|Ligar para|Call
 Escaneá el código para conectarte.|Escaneie o código para se conectar.|Scan the code to connect.
 Código QR de Wi-Fi|Código QR do Wi-Fi|Wi-Fi QR code
 Pedido a recepción|Pedido à recepção|Front desk request
+El nombre, la habitación y el detalle se envían a recepción para gestionar el pedido. El hotel debe confirmar cuánto tiempo los conserva; el seguimiento en este dispositivo se guarda hasta 7 días.|O nome, o quarto e os detalhes são enviados à recepção para atender ao pedido. O hotel deve confirmar por quanto tempo os conserva; o acompanhamento neste dispositivo fica salvo por até 7 dias.|Your name, room number, and request details are sent to the front desk to handle your request. The hotel must confirm how long it keeps them; tracking on this device is stored for up to 7 days.
+Modo de demostración: los pedidos y cambios quedan en este navegador; no llegan al hotel.|Modo de demonstração: pedidos e alterações ficam neste navegador; não chegam ao hotel.|Demo mode: requests and changes stay in this browser; they are not sent to the hotel.
+No se pudo cargar la guía actualizada; se muestra la información disponible.|Não foi possível carregar o guia atualizado; exibindo as informações disponíveis.|Could not load the latest guide; showing the available information.
 Nombre|Nome|Name
 Habitación|Quarto|Room
 ¿Qué necesitás?|Do que você precisa?|What do you need?

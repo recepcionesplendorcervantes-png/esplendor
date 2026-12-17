@@ -10,7 +10,7 @@ const presets = [
 let choice = 6,
   busy = false,
   receipts = [];
-const key = "esplendor.receipts";
+const key = window.APP_DEMO ? "esplendor.demo.receipts" : "esplendor.receipts";
 try {
   receipts = JSON.parse(localStorage.getItem(key) || "[]").filter(
     (r) => Date.now() - r.time < 604800000,
@@ -24,6 +24,13 @@ function save() {
     warning.textContent = tr(
       "Historial disponible solo mientras esta página siga abierta.",
     );
+  }
+}
+function pruneExpired() {
+  const current = receipts.filter((receipt) => Date.now() - receipt.time < 604800000);
+  if (current.length !== receipts.length) {
+    receipts = current;
+    save();
   }
 }
 save();
@@ -120,6 +127,7 @@ function draw() {
   }
 }
 async function refresh() {
+  pruneExpired();
   if (!tracking.open || !receipts.length) return;
   try {
     const rows = await api("rpc/hotel_track", "POST", {

@@ -40,6 +40,10 @@
       <option value="en">English</option>
     </select>
   </header>
+  <p id="demoNotice" class="demo-notice" role="status" hidden>
+    Modo de demostración: los pedidos y cambios quedan en este navegador; no llegan al hotel.
+  </p>
+  <p id="connectionNotice" class="connection-notice" role="status" hidden></p>
   <nav aria-label="Secciones de la guía"></nav>
   <main id="main-content"></main>
   <footer>
@@ -71,13 +75,17 @@
   <dialog id="order">
     <button onclick="order.close()" aria-label="Cerrar">×</button>
     <h3>Pedido a recepción</h3>
+    <p class="privacy-note">
+      El nombre, la habitación y el detalle se envían a recepción para gestionar el pedido. El hotel debe confirmar cuánto tiempo los conserva; el seguimiento en este dispositivo se guarda hasta 7 días.
+    </p>
     <div id="quick"></div>
     <form id="send">
       <div class="fields">
-        <div>Nombre<input name="guest" maxlength="80" required /></div>
-        <div>Habitación<input name="room" maxlength="10" required /></div>
+        <div><label for="guestName">Nombre</label><input id="guestName" name="guest" maxlength="80" autocomplete="name" required /></div>
+        <div><label for="roomNumber">Habitación</label><input id="roomNumber" name="room" maxlength="10" required /></div>
       </div>
-      ¿Qué necesitás?<textarea
+      <label for="requestDetails">¿Qué necesitás?</label><textarea
+        id="requestDetails"
         name="message"
         required
         maxlength="600"
@@ -105,43 +113,9 @@
     ><button id="forget">Olvidar historial de este dispositivo</button>
   </dialog>
   <script src="languages.js"></script>
+  <script src="demo-backend.js"></script>
   <script src="guide.js"></script>
-  <script>
-    const nav = document.querySelector("nav");
-    nav.innerHTML = tabs
-      .map((t, i) => `<button onclick="show(${i})">${tr(t)}</button>`)
-      .join("");
-    let current = 0;
-    function show(n) {
-      current = n;
-      Array.from(nav.children).forEach((el, i) => {
-        el.classList.toggle("active", i === n);
-        if (i === n)
-          nav.scrollLeft =
-            el.offsetLeft - nav.clientWidth / 2 + el.offsetWidth / 2;
-      });
-      document.querySelector("main").innerHTML =
-        `<label>${tr("GUÍA DEL HUÉSPED")}</label><h2>${tr(n ? tabs[n] : "Horarios y servicios")}</h2><div class="grid ${n ? "details" : ""}">` +
-        (n
-          ? data[n].map(
-              ([title, ...lines], index) =>
-                `<article>${n === 3 ? "" : `<img class="experience" alt="" src="${{ 1: ["prim", "el-m"], 2: ["mont", "colo"], 4: ["pizz", "bode"] }[n][index]}.webp">`}<h3>${tr(title)}</h3>${lines.map((l) => `<p>${tr(l)}</p>`).join("")}<a class="pill dark" href="https://wa.me/59895738806?text=${encodeURIComponent(tr("Hola, quisiera consultar por ") + tr(title))}">${tr("Consultar por WhatsApp")}</a> <button class="pill dark" onclick="newRequest(5,this.closest('article').querySelector('h3').textContent)">${tr("Solicitar reserva")}</button></article>`,
-            )
-          : services.map(
-              ([icon, title, info]) =>
-                `<article ${icon === "wifi" ? 'class=click onclick="qr.showModal()"' : ""}><img alt="" src="icons/${icon}.svg"><div><b>${tr(title)}</b><span>${icon === "wifi" ? "<button>" + tr(info) + "</button>" : tr(info)}</span></div></article>`,
-            )
-        ).join("") +
-        "</div>";
-    }
-    show(0);
-    api("hotel_guide")
-      .then(([row]) => {
-        apply(row.content);
-        show(current);
-      })
-      .catch(() => console.warn("Guía original"));
-  </script>
   <script src="requests.js"></script>
+  <script src="index.js"></script>
   </body>
 </html>

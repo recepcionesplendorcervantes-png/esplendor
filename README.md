@@ -20,6 +20,36 @@ Para que funcionen los pedidos y el panel, el proyecto necesita las tablas `hote
 
 Si conectás otra instancia, actualizá el endpoint y la clave pública en `guide.js`, y asegurate de que esa instancia tenga las mismas políticas de acceso y funciones. No publiques credenciales de personal en el código.
 
+## Desarrollo y pruebas
+
+El modo de demostración evita tocar Supabase y se activa automáticamente solo en `localhost` (incluidos sus subdominios), las direcciones loopback `127.0.0.0/8` y `::1`, o la vista previa de Arena (`*.e2b.app`):
+
+- Guía: `/`
+- Recepción: `/recepcion.html`
+- El modo acepta credenciales de prueba, guarda pedidos y borradores en el almacenamiento local del navegador y ofrece un botón para reiniciarlos. No lo uses como acceso real en producción. Agregar `?demo=1` en un dominio de producción **no** activa el simulador: allí la aplicación nunca debe probar contra la base real por accidente.
+
+Ejecutá las comprobaciones sin instalar dependencias:
+
+```bash
+./scripts/test.sh
+```
+
+Para el flujo manual aislado, abrí la guía, enviá un pedido con datos ficticios, entrá a `/recepcion.html` con cualquier credencial de prueba, filtrá/asigná/cambiá el estado y volvé a `Mis pedidos` para confirmar el seguimiento. Los datos de ambas páginas comparten el almacenamiento local de ese navegador; el botón de recepción los reinicia.
+
+La sesión real de recepción se conserva solo en la pestaña del navegador y se renueva con el refresh token. El editor permite guardar un borrador local, previsualizarlo y confirmar antes de publicarlo. La bandeja combina búsqueda, filtros por fecha/estado/responsable, asignación personal de pedidos y aviso de pedidos nuevos. Actualiza cada 15 segundos. La tabla `hotel_orders` no está en la publicación Realtime; se mantuvo polling por ahora. Habilitar Realtime requeriría verificar primero las políticas de acceso y acordar la latencia deseada.
+
+La asignación requiere `supabase/migrations/20261217190000_order_assignment.sql`. La migración agrega una referencia opcional a un usuario autorizado de `hotel_staff`; el panel detecta si falta y desactiva esa acción. Está versionada aquí, pero **no se aplicó a producción**. Primero hay que ejecutarla y probarla en una instancia de desarrollo verificada.
+
+## Privacidad y retención
+
+El formulario informa al huésped que sus datos se envían a recepción; el dispositivo guarda el identificador de seguimiento hasta 7 días y permite borrarlo. La tabla remota de pedidos todavía no tiene borrado automático. No configuré una purga arbitraria: el hotel debe aprobar cuánto tiempo conservar nombre, habitación y pedido antes de habilitarla.
+
+Se creó la rama de preview `esplendor-dev` sin copiar datos, pero es temporal y no es una instancia persistente con credenciales separadas. La interfaz usa el simulador local para pruebas aisladas; no la apuntes al proyecto real hasta tener un entorno de desarrollo persistente cuya URL, claves y políticas se verifiquen.
+
+## Vercel
+
+Se verificó el proyecto existente `esplendor-`: la configuración lo mantiene protegido y no se cambió su acceso. El último deployment privado se creó desde el commit inicial de este repositorio; no contiene estas mejoras. El vínculo Git guardado en el proyecto todavía apunta a `chaindev17/esplendor-`, y la integración disponible no permite editar esa fuente. Para arreglarlo sin abrir el sitio, en los ajustes Git del mismo proyecto seleccioná `recepcionesplendorcervantes-png/esplendor`; dejá intacta la protección de deployment y no promociones una nueva versión a producción hasta revisar el preview privado.
+
 ## Antes de publicar
 
 - Confirmá horarios, precios, teléfonos, enlaces y textos con el hotel; pueden cambiar.

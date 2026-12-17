@@ -492,3 +492,101 @@ body:has(#language) nav button {
     scrollbar-width: none;
   }
 }
+
+.demo-notice,
+.connection-notice {
+  margin: 16px auto;
+  max-width: 1100px;
+  padding: 14px 18px;
+  border-radius: 10px;
+  text-align: center;
+  line-height: 1.45;
+}
+.demo-notice {
+  color: #5d421e;
+  background: #f5e7c8;
+  border: 1px solid #d9bd86;
+}
+.connection-notice {
+  color: #713d2c;
+  background: #f8e7df;
+  border: 1px solid #dfb8a8;
+}
+.privacy-note {
+  padding: 12px 14px;
+  background: #f8f5ef;
+  border-left: 3px solid #b4895a;
+  border-radius: 6px;
+  text-align: left;
+  font-size: 13px;
+}
+
+#demoNotice button {
+  float: none;
+  margin-left: 10px;
+}
+#guidePreview {
+  width: min(820px, 94vw);
+  max-height: 88vh;
+  overflow: auto;
+  text-align: left;
+}
+#guidePreview h3 {
+  text-align: center;
+}
+.guide-preview-section {
+  margin: 24px 0;
+}
+.guide-preview-section > h4 {
+  color: #765c41;
+  font: 24px Georgia, serif;
+}
+.guide-preview-item {
+  display: block;
+  max-width: none;
+  margin: 10px 0;
+  padding: 18px;
+}
+.guide-preview-item h5 {
+  margin: 0 0 8px;
+  font: 19px Georgia, serif;
+}
+.guide-preview-item p {
+  margin: 4px 0;
+}
+.guide-editor-item {
+  padding: 14px 0;
+  border-bottom: 1px solid #eee5da;
+}
+.guide-editor-item label {
+  display: block;
+  margin-top: 8px;
+  letter-spacing: 0.4px;
+}
+.editor-actions {
+  justify-content: flex-start;
+  align-items: center;
+}
+.editor-actions button {
+  margin-top: 0;
+}
+.summary-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#newCount,
+.new-badge {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 4px 10px;
+  color: #733c22;
+  background: #f5e7c8;
+  font-size: 12px;
+  font-weight: 700;
+}
+#markSeen {
+  font-size: 13px;
+  text-decoration: underline;
+}

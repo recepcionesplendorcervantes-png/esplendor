@@ -67,27 +67,134 @@ const tabs = ["Servicios", "Cena show", "City tours", "Movilidad", "Bodegas"],
       ],
     ],
   ];
+const SUPABASE_URL = "https://twxpnuvffjacugusdukj.supabase.co";
+const SUPABASE_KEY = "sb_publishable_wBIhe6uLsiqqgRffaA2cHA_KjUeivsN";
+const STAFF_SESSION_KEY = "esplendor.staff.session.v1";
 let token = "";
-async function api(path, method = "GET", body, auth = false) {
-  const headers = {
-    apikey: "sb_publishable_wBIhe6uLsiqqgRffaA2cHA_KjUeivsN",
-    "Content-Type": "application/json",
+let staffSession = null;
+let refreshPromise = null;
+
+function clearStaffSession() {
+  token = "";
+  staffSession = null;
+  try {
+    sessionStorage.removeItem(STAFF_SESSION_KEY);
+  } catch {}
+}
+
+function setStaffSession(response) {
+  if (!response?.access_token || !response?.refresh_token)
+    throw Error("No se recibió una sesión válida.");
+  const expiry = Number(response.expires_at || 0);
+  staffSession = {
+    access_token: response.access_token,
+    refresh_token: response.refresh_token,
+    expiresAt:
+      expiry > 0
+        ? expiry < 1e12
+          ? expiry * 1000
+          : expiry
+        : Date.now() + Number(response.expires_in || 3600) * 1000,
   };
-  if (token) headers.Authorization = "Bearer " + token;
-  if (method === "PATCH") headers.Prefer = "return=representation";
-  const response = await fetch(
-    "https://twxpnuvffjacugusdukj.supabase.co/" +
-      (auth ? "auth" : "rest") +
-      "/v1/" +
-      path,
-    { method, headers, body: JSON.stringify(body), cache: "no-store" },
-  );
-  if (!response.ok) throw Error(response.status);
-  const text = await response.text(),
-    rows = text ? JSON.parse(text) : null;
-  if (method === "PATCH" && !rows.length) throw Error("Sin acceso");
+  token = staffSession.access_token;
+  try {
+    sessionStorage.setItem(STAFF_SESSION_KEY, JSON.stringify(staffSession));
+  } catch {}
+}
+
+function restoreStaffSession() {
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(STAFF_SESSION_KEY) || "null");
+    if (stored?.access_token && stored?.refresh_token) {
+      staffSession = stored;
+      token = stored.access_token;
+    }
+  } catch {
+    clearStaffSession();
+  }
+}
+restoreStaffSession();
+
+async function refreshStaffSession() {
+  if (!staffSession?.refresh_token) return false;
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = (async () => {
+    try {
+      const response = await fetch(
+        `${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`,
+        {
+          method: "POST",
+          headers: {
+            apikey: SUPABASE_KEY,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ refresh_token: staffSession.refresh_token }),
+          cache: "no-store",
+        },
+      );
+      if (!response.ok) throw Error("No se pudo renovar la sesión.");
+      setStaffSession(await response.json());
+      return true;
+    } catch {
+      clearStaffSession();
+      return false;
+    }
+  })().finally(() => {
+    refreshPromise = null;
+  });
+  return refreshPromise;
+}
+
+async function api(path, method = "GET", body, auth = false) {
+  if (window.APP_DEMO) return window.demoApi(path, method, body, auth);
+
+  const passwordGrant = auth && path.startsWith("token?grant_type=password");
+  const refreshGrant = auth && path.startsWith("token?grant_type=refresh_token");
+  if (
+    token &&
+    staffSession &&
+    !passwordGrant &&
+    !refreshGrant &&
+    staffSession.expiresAt - Date.now() < 60_000
+  )
+    await refreshStaffSession();
+
+  const request = () => {
+    const headers = {
+      apikey: SUPABASE_KEY,
+      "Content-Type": "application/json",
+    };
+    if (token && !passwordGrant && !refreshGrant)
+      headers.Authorization = "Bearer " + token;
+    if (method === "PATCH") headers.Prefer = "return=representation";
+    return fetch(
+      `${SUPABASE_URL}/${auth ? "auth" : "rest"}/v1/${path}`,
+      { method, headers, body: JSON.stringify(body), cache: "no-store" },
+    );
+  };
+
+  let response = await request();
+  if (
+    response.status === 401 &&
+    token &&
+    staffSession?.refresh_token &&
+    !passwordGrant &&
+    !refreshGrant &&
+    (await refreshStaffSession())
+  )
+    response = await request();
+  if (!response.ok) {
+    const error = Error(`La solicitud falló (${response.status}).`);
+    error.status = response.status;
+    throw error;
+  }
+  const text = await response.text();
+  const rows = text ? JSON.parse(text) : null;
+  if (method === "PATCH" && (!Array.isArray(rows) || !rows.length))
+    throw Error("Sin acceso");
   return rows;
 }
+
 const groups = [services, ...data.slice(1)];
 function apply(content) {
   groups.forEach((group, i) =>
